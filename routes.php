@@ -49,6 +49,8 @@ return [
     ['GET',  'admin/participants/export',     'admin_participants_export'],
     ['GET',  'admin/participants/{id}',       'admin_participant_detail'],
     ['POST', 'admin/participants/{id}/action', 'admin_participant_action'],
+    ['GET',  'admin/exceptions',              'admin_exceptions'],
+    ['GET',  'admin/exceptions/export',       'admin_exceptions_export'],
     ['GET',  'admin/payments',                'admin_payments'],
     ['GET',  'admin/payments/export',         'admin_payments_export'],
     ['POST', 'admin/payments/{id}/action',    'admin_payment_action'],

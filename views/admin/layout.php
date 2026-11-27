@@ -16,6 +16,7 @@ $isActive = static fn(string $route): bool => $current === $route || str_starts_
 $nav = [
     ['admin/dashboard', 'Dashboard', '▦'],
     ['admin/participants', 'Participants', '☷'],
+    ['admin/exceptions', 'Exceptions', '⚑'],
     ['admin/payments', 'Payments', '₦'],
     ['admin/bulk', 'Bulk orders', '⧉'],
     ['admin/check-in', 'Check-in mode', '✓'],
@@ -34,6 +35,7 @@ $visible = static function (string $route) use ($admin): bool {
         'admin/users', 'admin/settings', 'admin/audit' => false,
         'admin/check-in' => in_array($admin['role'], ['ATTENDANCE_ADMIN', 'REGISTRATION_ADMIN', 'VIEWER'], true),
         'admin/payments' => in_array($admin['role'], ['FINANCE_ADMIN', 'VIEWER', 'REGISTRATION_ADMIN'], true),
+        'admin/exceptions' => in_array($admin['role'], ['FINANCE_ADMIN', 'VIEWER', 'REGISTRATION_ADMIN', 'ZONE_ADMIN'], true),
         'admin/bulk' => in_array($admin['role'], ['FINANCE_ADMIN', 'VIEWER', 'REGISTRATION_ADMIN'], true),
         'admin/houses' => in_array($admin['role'], ['HOUSE_ADMIN', 'REGISTRATION_ADMIN', 'VIEWER'], true),
         'admin/newsletter' => in_array($admin['role'], ['REGISTRATION_ADMIN', 'VIEWER'], true),

@@ -4,13 +4,14 @@ $query = $_GET; unset($query['r']);
 ?>
 <div class="admin-page-head">
   <div>
-    <p class="eyebrow">Money</p>
+    <p class="eyebrow">Money · verified</p>
     <h1>Payments</h1>
-    <p class="sub">Server-verified transactions, manual approvals and refunds.</p>
+    <p class="sub">Successfully verified transactions. Pending, failed and refunded attempts are on the Exceptions page.</p>
   </div>
   <div class="bulk-actions">
-    <a class="btn btn-green btn-sm" href="<?= e(url('admin/payments/export')) ?>">Export CSV</a>
-    <a class="btn btn-outline-green btn-sm" href="<?= e(url('admin/participants')) ?>">Participants</a>
+    <a class="btn btn-green btn-sm" href="<?= e(url('admin/payments/export', ['status' => $status])) ?>">Export CSV</a>
+    <a class="btn btn-outline-green btn-sm" href="<?= e(url('admin/exceptions')) ?>">Exceptions &amp; pending</a>
+    <a class="btn btn-outline-green btn-sm" href="<?= e(url('admin/participants')) ?>">Confirmed participants</a>
   </div>
 </div>
 
@@ -21,22 +22,25 @@ $query = $_GET; unset($query['r']);
     <p class="small muted">Only payments verified by the gateway, webhook or a finance admin are counted.</p>
   </section>
   <section class="panel">
-    <p class="eyebrow">Transaction mix</p>
-    <div class="stat-grid" style="grid-template-columns:repeat(4,1fr);margin-top:8px;gap:8px">
-      <?php foreach (['PENDING' => 'text-amber', 'VERIFIED' => 'text-green', 'FAILED' => 'text-red', 'REFUNDED' => ''] as $s => $accent): ?>
-        <div style="background:var(--cream);border-radius:10px;padding:9px;text-align:center">
-          <p class="<?= e($accent) ?>" style="font-size:18px;font-weight:900"><?= (int) ($counts[$s] ?? 0) ?></p>
-          <p class="small muted"><?= e(ucfirst(strtolower($s))) ?></p>
-        </div>
-      <?php endforeach; ?>
+    <p class="eyebrow">Payment view</p>
+    <div class="stat-grid" style="grid-template-columns:repeat(2,1fr);margin-top:8px;gap:8px">
+      <div style="background:var(--cream);border-radius:10px;padding:9px;text-align:center">
+        <p class="text-green" style="font-size:18px;font-weight:900"><?= (int) ($counts['VERIFIED'] ?? 0) ?></p>
+        <p class="small muted">Verified</p>
+      </div>
+      <div style="background:var(--cream);border-radius:10px;padding:9px;text-align:center">
+        <p class="text-amber" style="font-size:18px;font-weight:900"><?= (int) ($counts['PENDING'] ?? 0) ?></p>
+        <p class="small muted">Pending · <a href="<?= e(url('admin/exceptions')) ?>">review</a></p>
+      </div>
     </div>
+    <p class="small muted" style="margin-top:8px">Main view defaults to verified payments only.</p>
   </section>
 </div>
 
 <div class="filter-tabs">
-  <?php foreach (['' => 'All', 'PENDING' => 'Pending', 'VERIFIED' => 'Verified', 'FAILED' => 'Failed', 'REFUNDED' => 'Refunded'] as $key => $label): ?>
-    <a class="filter-tab <?= $status === $key ? 'active' : '' ?>" href="<?= e(url('admin/payments', ['status' => $key])) ?>"><?= e($label) ?></a>
-  <?php endforeach; ?>
+  <a class="filter-tab <?= $status === 'VERIFIED' ? 'active' : '' ?>" href="<?= e(url('admin/payments', ['status' => 'VERIFIED'])) ?>">Verified</a>
+  <a class="filter-tab <?= $status === 'ALL' ? 'active' : '' ?>" href="<?= e(url('admin/payments', ['status' => 'ALL'])) ?>">All payments</a>
+  <a class="filter-tab" href="<?= e(url('admin/exceptions')) ?>">Exceptions &amp; pending</a>
 </div>
 
 <form class="filters" method="get" action="<?= e(url('admin/payments')) ?>">

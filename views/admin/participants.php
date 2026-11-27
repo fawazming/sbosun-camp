@@ -7,15 +7,18 @@ $attendanceStatuses = ['NOT_ARRIVED', 'PRESENT'];
 ?>
 <div class="admin-page-head">
   <div>
-    <p class="eyebrow">People</p>
-    <h1>Participants</h1>
-    <p class="sub"><?= number_format($total) ?> record<?= $total === 1 ? '' : 's' ?> match the current filters.</p>
+    <p class="eyebrow">People · confirmed</p>
+    <h1>Registered participants</h1>
+    <p class="sub"><?= number_format($total) ?> fully paid record<?= $total === 1 ? '' : 's' ?> with completed details.</p>
   </div>
   <div class="bulk-actions">
-    <a class="btn btn-green btn-sm" href="<?= e($exportUrl) ?>">Export filtered CSV</a>
+    <a class="btn btn-green btn-sm" href="<?= e($exportUrl) ?>">Export confirmed CSV</a>
+    <a class="btn btn-outline-green btn-sm" href="<?= e(url('admin/exceptions')) ?>">Exceptions &amp; pending</a>
     <a class="btn btn-outline-green btn-sm" href="<?= e(url('admin/check-in')) ?>">Check-in mode</a>
   </div>
 </div>
+
+<div class="notice notice-green" style="margin-bottom:12px">This list only shows delegates who are <strong>fully paid</strong> and have <strong>completed their details</strong>. Pending, partial, unpaid and incomplete records are on the <a href="<?= e(url('admin/exceptions')) ?>" style="font-weight:800">Exceptions &amp; advanced query</a> page.</div>
 
 <form class="filters" method="get" action="<?= e(url('admin/participants')) ?>">
   <input type="hidden" name="r" value="admin/participants">
@@ -28,10 +31,6 @@ $attendanceStatuses = ['NOT_ARRIVED', 'PRESENT'];
   <select class="select" name="category">
     <option value="">All categories</option>
     <?php foreach (categories() as $cat): ?><option value="<?= e($cat) ?>" <?= request('category') === $cat ? 'selected' : '' ?>><?= e($cat) ?></option><?php endforeach; ?>
-  </select>
-  <select class="select" name="payment_status">
-    <option value="">All payments</option>
-    <?php foreach ($paymentStatuses as $s): ?><option value="<?= e($s) ?>" <?= request('payment_status') === $s ? 'selected' : '' ?>><?= e(payment_status_label($s)) ?></option><?php endforeach; ?>
   </select>
   <select class="select" name="attendance_status">
     <option value="">All attendance</option>
@@ -50,7 +49,7 @@ $attendanceStatuses = ['NOT_ARRIVED', 'PRESENT'];
 
 <div class="table-wrap">
   <?php if (!$rows): ?>
-    <p class="empty">No participants match these filters. <a href="<?= e(url('admin/participants')) ?>" style="color:var(--green);font-weight:800">Clear filters</a></p>
+    <p class="empty">No confirmed participants match these filters. <a href="<?= e(url('admin/exceptions')) ?>" style="color:var(--green);font-weight:800">Check exceptions</a></p>
   <?php else: ?>
     <table class="table" style="min-width:1100px">
       <thead>

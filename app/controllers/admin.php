@@ -41,52 +41,54 @@ function admin_dashboard(): void
 {
     $admin = require_admin();
     [$scope, $scopeParams] = admin_scope($admin);
+    $confirmedWhere = "p.deleted_at IS NULL AND p.payment_status = 'FULLY_PAID' AND p.profile_completed = 1{$scope}";
 
     $stats = [
-        'total'     => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL{$scope}", $scopeParams, 0),
-        'fully'     => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND p.payment_status = 'FULLY_PAID'{$scope}", $scopeParams, 0),
-        'partial'   => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND p.payment_status = 'PARTIALLY_PAID'{$scope}", $scopeParams, 0),
-        'not_paid'  => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND p.payment_status = 'NOT_PAID'{$scope}", $scopeParams, 0),
-        'present'   => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND p.attendance_status = 'PRESENT'{$scope}", $scopeParams, 0),
-        'collected' => (int) db_value("SELECT COALESCE(SUM(pay.amount),0) FROM payments pay LEFT JOIN participants p ON p.id = pay.participant_id WHERE pay.status = 'VERIFIED' AND (p.id IS NULL OR p.deleted_at IS NULL){$scope}", $scopeParams, 0),
+        'total'      => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL{$scope}", $scopeParams, 0),
+        'confirmed'  => (int) db_value("SELECT COUNT(*) FROM participants p WHERE {$confirmedWhere}", $scopeParams, 0),
+        'fully'      => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND p.payment_status = 'FULLY_PAID'{$scope}", $scopeParams, 0),
+        'registered' => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND p.profile_completed = 1{$scope}", $scopeParams, 0),
+        'present'    => (int) db_value("SELECT COUNT(*) FROM participants p WHERE {$confirmedWhere} AND p.attendance_status = 'PRESENT'", $scopeParams, 0),
+        'incomplete' => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND p.profile_completed = 0{$scope}", $scopeParams, 0),
+        'partial'    => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND p.payment_status = 'PARTIALLY_PAID'{$scope}", $scopeParams, 0),
+        'not_paid'   => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND p.payment_status = 'NOT_PAID'{$scope}", $scopeParams, 0),
+        'collected'  => (int) db_value("SELECT COALESCE(SUM(pay.amount),0) FROM payments pay LEFT JOIN participants p ON p.id = pay.participant_id WHERE pay.status = 'VERIFIED' AND (p.id IS NULL OR p.deleted_at IS NULL){$scope}", $scopeParams, 0),
         'pending_tx' => (int) db_value("SELECT COUNT(*) FROM payments pay LEFT JOIN participants p ON p.id = pay.participant_id WHERE pay.status = 'PENDING' AND (p.id IS NULL OR p.deleted_at IS NULL){$scope}", $scopeParams, 0),
-        'today'     => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND substr(p.created_at,1,10) = ?{$scope}", array_merge([date('Y-m-d')], $scopeParams), 0),
+        'failed_tx'  => (int) db_value("SELECT COUNT(*) FROM payments pay LEFT JOIN participants p ON p.id = pay.participant_id WHERE pay.status = 'FAILED' AND (p.id IS NULL OR p.deleted_at IS NULL){$scope}", $scopeParams, 0),
+        'today'      => (int) db_value("SELECT COUNT(*) FROM participants p WHERE {$confirmedWhere} AND substr(p.created_at,1,10) = ?", array_merge([date('Y-m-d')], $scopeParams), 0),
     ];
-    $stats['expected'] = $stats['total'];
+    $stats['attention'] = max(0, $stats['total'] - $stats['confirmed']);
+    $stats['expected'] = $stats['confirmed'];
     $stats['not_arrived'] = max(0, $stats['expected'] - $stats['present']);
     $stats['attendance_pct'] = $stats['expected'] > 0 ? round(($stats['present'] / $stats['expected']) * 100, 1) : 0;
 
-    $byZone = db_all("SELECT p.zone, COUNT(*) AS total FROM participants p WHERE p.deleted_at IS NULL{$scope} GROUP BY p.zone ORDER BY total DESC", $scopeParams);
-    $byCategory = db_all("SELECT p.category, COUNT(*) AS total FROM participants p WHERE p.deleted_at IS NULL{$scope} GROUP BY p.category ORDER BY total DESC", $scopeParams);
-    $byGender = db_all("SELECT p.gender, COUNT(*) AS total FROM participants p WHERE p.deleted_at IS NULL{$scope} GROUP BY p.gender", $scopeParams);
-    $recent = db_all("SELECT p.*, c.name AS class_name, h.name AS house_name FROM participants p LEFT JOIN classes c ON c.id = p.class_id LEFT JOIN houses h ON h.id = p.house_id WHERE p.deleted_at IS NULL{$scope} ORDER BY p.id DESC LIMIT 8", $scopeParams);
-    $pending = db_all("SELECT pay.*, p.registration_id, p.other_name, p.surname, b.buyer_email, b.seats AS bulk_seats
-        FROM payments pay
-        LEFT JOIN participants p ON p.id = pay.participant_id
-        LEFT JOIN bulk_orders b ON b.id = pay.bulk_order_id
-        WHERE pay.status = 'PENDING' AND (p.id IS NULL OR p.deleted_at IS NULL){$scope}
-        ORDER BY pay.id DESC LIMIT 6", $scopeParams);
+    $byZone = db_all("SELECT p.zone, COUNT(*) AS total FROM participants p WHERE {$confirmedWhere} GROUP BY p.zone ORDER BY total DESC", $scopeParams);
+    $byCategory = db_all("SELECT p.category, COUNT(*) AS total FROM participants p WHERE {$confirmedWhere} GROUP BY p.category ORDER BY total DESC", $scopeParams);
+    $byGender = db_all("SELECT p.gender, COUNT(*) AS total FROM participants p WHERE {$confirmedWhere} GROUP BY p.gender", $scopeParams);
+    $recent = db_all("SELECT p.*, c.name AS class_name, h.name AS house_name FROM participants p LEFT JOIN classes c ON c.id = p.class_id LEFT JOIN houses h ON h.id = p.house_id WHERE {$confirmedWhere} ORDER BY p.id DESC LIMIT 8", $scopeParams);
     $houses = db_all("SELECT h.*, (SELECT COUNT(*) FROM participants p WHERE p.house_id = h.id AND p.deleted_at IS NULL) AS occupants FROM houses h ORDER BY h.gender, h.name");
 
     view('admin/dashboard', [
-        'title'     => 'Dashboard',
-        'admin'     => $admin,
-        'stats'     => $stats,
-        'byZone'    => $byZone,
+        'title'      => 'Dashboard',
+        'admin'      => $admin,
+        'stats'      => $stats,
+        'byZone'     => $byZone,
         'byCategory' => $byCategory,
-        'byGender'  => $byGender,
-        'recent'    => $recent,
-        'pending'   => $pending,
-        'houses'    => $houses,
+        'byGender'   => $byGender,
+        'recent'     => $recent,
+        'houses'     => $houses,
     ], 'admin/layout');
 }
 
 /* ── Participants ────────────────────────────────────────────────────── */
-function participant_filters(?array $admin = null): array
+function participant_filters(?array $admin = null, bool $confirmedOnly = true): array
 {
     $admin ??= current_admin();
     [$scope, $scopeParams] = admin_scope($admin);
     $where = 'p.deleted_at IS NULL' . $scope;
+    if ($confirmedOnly) {
+        $where .= " AND p.payment_status = 'FULLY_PAID' AND p.profile_completed = 1";
+    }
     $params = $scopeParams;
 
     $search = trim((string) request('q', ''));
@@ -120,10 +122,89 @@ function participant_filters(?array $admin = null): array
     return [$where, $params];
 }
 
+function admin_exception_participant_filters(?array $admin = null): array
+{
+    $admin ??= current_admin();
+    [$scope, $scopeParams] = admin_scope($admin);
+    $where = "p.deleted_at IS NULL AND (p.payment_status <> 'FULLY_PAID' OR p.profile_completed = 0){$scope}";
+    $params = $scopeParams;
+
+    $search = trim((string) request('q', ''));
+    if ($search !== '') {
+        $where .= ' AND (p.registration_id LIKE ? OR p.surname LIKE ? OR p.other_name LIKE ? OR p.email LIKE ? OR p.phone LIKE ?)';
+        $like = '%' . $search . '%';
+        array_push($params, $like, $like, $like, $like, $like);
+    }
+    foreach (['zone' => 'p.zone', 'gender' => 'p.gender', 'category' => 'p.category', 'payment_status' => 'p.payment_status'] as $key => $column) {
+        $value = trim((string) request($key, ''));
+        if ($value !== '') {
+            $where .= " AND {$column} = ?";
+            $params[] = $value;
+        }
+    }
+    $profile = trim((string) request('profile', ''));
+    if ($profile === 'incomplete') {
+        $where .= ' AND p.profile_completed = 0';
+    } elseif ($profile === 'complete') {
+        $where .= ' AND p.profile_completed = 1';
+    }
+    $from = trim((string) request('from', ''));
+    $to = trim((string) request('to', ''));
+    if ($from !== '') {
+        $where .= ' AND p.created_at >= ?';
+        $params[] = $from . ' 00:00:00';
+    }
+    if ($to !== '') {
+        $where .= ' AND p.created_at <= ?';
+        $params[] = $to . ' 23:59:59';
+    }
+    return [$where, $params];
+}
+
+function admin_exception_payment_filters(?array $admin = null): array
+{
+    $admin ??= current_admin();
+    [$scope, $scopeParams] = admin_scope($admin);
+    $where = "pay.status <> 'VERIFIED'";
+    $params = [];
+    if ($scopeParams !== []) {
+        $where .= ' AND p.zone = ?';
+        $params[] = $scopeParams[0];
+    }
+
+    $search = trim((string) request('q', ''));
+    if ($search !== '') {
+        $where .= ' AND (pay.reference LIKE ? OR pay.provider_reference LIKE ? OR p.registration_id LIKE ? OR p.surname LIKE ? OR p.other_name LIKE ? OR b.buyer_email LIKE ?)';
+        $like = '%' . $search . '%';
+        array_push($params, $like, $like, $like, $like, $like, $like);
+    }
+    $status = trim((string) request('pay_status', ''));
+    if ($status !== '' && $status !== 'ALL') {
+        $where .= ' AND pay.status = ?';
+        $params[] = $status;
+    }
+    $type = trim((string) request('pay_type', ''));
+    if ($type !== '') {
+        $where .= ' AND pay.payment_type = ?';
+        $params[] = $type;
+    }
+    $from = trim((string) request('from', ''));
+    $to = trim((string) request('to', ''));
+    if ($from !== '') {
+        $where .= ' AND pay.created_at >= ?';
+        $params[] = $from . ' 00:00:00';
+    }
+    if ($to !== '') {
+        $where .= ' AND pay.created_at <= ?';
+        $params[] = $to . ' 23:59:59';
+    }
+    return [$where, $params];
+}
+
 function admin_participants(): void
 {
     $admin = require_admin(['REGISTRATION_ADMIN', 'FINANCE_ADMIN', 'VIEWER', 'ZONE_ADMIN', 'ATTENDANCE_ADMIN']);
-    [$where, $params] = participant_filters($admin);
+    [$where, $params] = participant_filters($admin, true);
     $page = max(1, (int) request('page', 1));
     $perPage = 50;
     $total = (int) db_value("SELECT COUNT(*) FROM participants p WHERE {$where}", $params, 0);
@@ -225,7 +306,7 @@ function admin_participant_action(array $params): void
 function admin_participants_export(): void
 {
     $admin = require_admin(['REGISTRATION_ADMIN', 'FINANCE_ADMIN', 'VIEWER', 'ZONE_ADMIN']);
-    [$where, $params] = participant_filters($admin);
+    [$where, $params] = participant_filters($admin, true);
     $rows = db_all(
         "SELECT p.*, c.name AS class_name, h.name AS house_name
          FROM participants p LEFT JOIN classes c ON c.id = p.class_id LEFT JOIN houses h ON h.id = p.house_id
@@ -246,15 +327,109 @@ function admin_participants_export(): void
     ], $rows));
 }
 
+/* ── Exceptions & advanced query ─────────────────────────────────────── */
+function admin_exceptions(): void
+{
+    $admin = require_admin(['SUPER_ADMIN', 'FINANCE_ADMIN', 'REGISTRATION_ADMIN', 'VIEWER', 'ZONE_ADMIN']);
+    [$pWhere, $pParams] = admin_exception_participant_filters($admin);
+    [$payWhere, $payParams] = admin_exception_payment_filters($admin);
+
+    $participants = db_all(
+        "SELECT p.*, c.name AS class_name, h.name AS house_name
+         FROM participants p
+         LEFT JOIN classes c ON c.id = p.class_id
+         LEFT JOIN houses h ON h.id = p.house_id
+         WHERE {$pWhere} ORDER BY p.id DESC LIMIT 100",
+        $pParams
+    );
+    $paymentExceptions = db_all(
+        "SELECT pay.*, p.registration_id, p.surname, p.other_name, p.zone, b.buyer_email, b.seats AS bulk_seats
+         FROM payments pay
+         LEFT JOIN participants p ON p.id = pay.participant_id
+         LEFT JOIN bulk_orders b ON b.id = pay.bulk_order_id
+         WHERE {$payWhere} ORDER BY pay.id DESC LIMIT 100",
+        $payParams
+    );
+
+    [$scope, $scopeParams] = admin_scope($admin);
+    $stats = [
+        'incomplete' => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND p.profile_completed = 0{$scope}", $scopeParams, 0),
+        'partial'    => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND p.payment_status = 'PARTIALLY_PAID'{$scope}", $scopeParams, 0),
+        'not_paid'   => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND p.payment_status = 'NOT_PAID'{$scope}", $scopeParams, 0),
+        'pending_tx' => (int) db_value("SELECT COUNT(*) FROM payments pay LEFT JOIN participants p ON p.id = pay.participant_id WHERE pay.status = 'PENDING' AND (p.id IS NULL OR p.deleted_at IS NULL){$scope}", $scopeParams, 0),
+        'failed_tx'  => (int) db_value("SELECT COUNT(*) FROM payments pay LEFT JOIN participants p ON p.id = pay.participant_id WHERE pay.status = 'FAILED' AND (p.id IS NULL OR p.deleted_at IS NULL){$scope}", $scopeParams, 0),
+        'refunded_tx' => (int) db_value("SELECT COUNT(*) FROM payments pay LEFT JOIN participants p ON p.id = pay.participant_id WHERE pay.status = 'REFUNDED' AND (p.id IS NULL OR p.deleted_at IS NULL){$scope}", $scopeParams, 0),
+        'pending_amount' => (int) db_value("SELECT COALESCE(SUM(pay.amount),0) FROM payments pay LEFT JOIN participants p ON p.id = pay.participant_id WHERE pay.status = 'PENDING' AND (p.id IS NULL OR p.deleted_at IS NULL){$scope}", $scopeParams, 0),
+    ];
+
+    view('admin/exceptions', [
+        'title'       => 'Exceptions & advanced query',
+        'admin'       => $admin,
+        'participants' => $participants,
+        'payments'    => $paymentExceptions,
+        'stats'       => $stats,
+    ], 'admin/layout');
+}
+
+function admin_exceptions_export(): void
+{
+    $admin = require_admin(['SUPER_ADMIN', 'FINANCE_ADMIN', 'REGISTRATION_ADMIN', 'VIEWER', 'ZONE_ADMIN']);
+    $type = (string) request('type', 'registrations');
+    $date = date('Y-m-d');
+
+    if ($type === 'payments') {
+        [$where, $params] = admin_exception_payment_filters($admin);
+        $rows = db_all(
+            "SELECT pay.*, p.registration_id, p.surname, p.other_name, p.zone, b.buyer_email, b.seats AS bulk_seats
+             FROM payments pay
+             LEFT JOIN participants p ON p.id = pay.participant_id
+             LEFT JOIN bulk_orders b ON b.id = pay.bulk_order_id
+             WHERE {$where} ORDER BY pay.id DESC",
+            $params
+        );
+        audit('EXPORT_PAYMENT_EXCEPTIONS', 'report', 'payments');
+        csv_download("sb-osun-payment-exceptions-{$date}.csv", [
+            'Reference', 'Provider Reference', 'Registration', 'Name/Buyer', 'Type', 'Instalment',
+            'Seats', 'Amount', 'Gateway Charge', 'Status', 'Provider', 'Failure Reason', 'Created',
+        ], array_map(static fn(array $r): array => [
+            $r['reference'], $r['provider_reference'],
+            $r['registration_id'] ?: ($r['bulk_order_id'] ? 'BULK' : ''),
+            $r['registration_id'] ? ($r['other_name'] . ' ' . $r['surname']) : ($r['buyer_email'] ?: 'Bulk buyer'),
+            $r['payment_type'], $r['installment_number'], $r['bulk_seats'] ?? '', $r['amount'],
+            $r['gateway_charge'] ?? 0, $r['status'], $r['provider'], $r['failure_reason'], $r['created_at'],
+        ], $rows));
+    }
+
+    [$where, $params] = admin_exception_participant_filters($admin);
+    $rows = db_all(
+        "SELECT p.*, c.name AS class_name, h.name AS house_name
+         FROM participants p LEFT JOIN classes c ON c.id = p.class_id LEFT JOIN houses h ON h.id = p.house_id
+         WHERE {$where} ORDER BY p.id DESC",
+        $params
+    );
+    audit('EXPORT_REGISTRATION_EXCEPTIONS', 'report', 'participants');
+    csv_download("sb-osun-registration-exceptions-{$date}.csv", [
+        'Registration ID', 'Surname', 'Other Name', 'Gender', 'Category', 'Class', 'Zone', 'Phone', 'Email',
+        'Profile Complete', 'Payment Status', 'Amount Owed', 'Amount Paid', 'Attendance', 'House', 'Registered',
+    ], array_map(static fn(array $p): array => [
+        $p['registration_id'], $p['surname'], $p['other_name'], $p['gender'], $p['category'], $p['class_name'],
+        $p['zone'], $p['phone'], $p['email'], (int) ($p['profile_completed'] ?? 0) === 1 ? 'Yes' : 'No',
+        $p['payment_status'], $p['amount_owed'], $p['amount_paid'], $p['attendance_status'], $p['house_name'], $p['created_at'],
+    ], $rows));
+}
+
 /* ── Payments ────────────────────────────────────────────────────────── */
 function admin_payments(): void
 {
     $admin = require_admin(['FINANCE_ADMIN', 'VIEWER', 'REGISTRATION_ADMIN']);
-    $status = trim((string) request('status', ''));
+    $status = trim((string) request('status', 'VERIFIED'));
+    if ($status === '') {
+        $status = 'VERIFIED';
+    }
     $search = trim((string) request('q', ''));
     $where = '1=1';
     $params = [];
-    if ($status !== '') {
+    if ($status !== 'ALL') {
         $where .= ' AND pay.status = ?';
         $params[] = $status;
     }
@@ -286,6 +461,7 @@ function admin_payments(): void
         'rows'      => $rows,
         'collected' => $collected,
         'counts'    => $counts,
+        'status'    => $status,
     ], 'admin/layout');
 }
 
@@ -299,6 +475,8 @@ function admin_payment_action(array $params): void
         redirect_route('admin/payments');
     }
     $action = (string) post('action');
+    $return = (string) post('return', '');
+    $target = $return === 'exceptions' ? 'admin/exceptions' : 'admin/payments';
 
     if ($action === 'approve') {
         if ($payment['status'] !== 'PENDING') {
@@ -343,18 +521,29 @@ function admin_payment_action(array $params): void
             flash('success', 'Refund recorded and balances recalculated.');
         }
     }
-    redirect_route('admin/payments');
+    redirect_route($target);
 }
 
 function admin_payments_export(): void
 {
     $admin = require_admin(['FINANCE_ADMIN', 'VIEWER', 'SUPER_ADMIN']);
+    $status = trim((string) request('status', 'VERIFIED'));
+    if ($status === '') {
+        $status = 'VERIFIED';
+    }
+    $where = 'p.id IS NULL OR p.deleted_at IS NULL';
+    $params = [];
+    if ($status !== 'ALL') {
+        $where .= ' AND pay.status = ?';
+        $params[] = $status;
+    }
     $rows = db_all(
         "SELECT pay.*, p.registration_id, p.surname, p.other_name, p.zone, b.buyer_email, b.seats AS bulk_seats
          FROM payments pay
          LEFT JOIN participants p ON p.id = pay.participant_id
          LEFT JOIN bulk_orders b ON b.id = pay.bulk_order_id
-         WHERE p.id IS NULL OR p.deleted_at IS NULL ORDER BY pay.id DESC"
+         WHERE {$where} ORDER BY pay.id DESC",
+        $params
     );
     audit('EXPORT_PAYMENTS', 'report', 'payments');
     csv_download('sb-osun-payments-' . date('Y-m-d') . '.csv', [
@@ -510,6 +699,7 @@ function admin_report_export(): void
             FROM payments pay
             LEFT JOIN participants p ON p.id = pay.participant_id
             LEFT JOIN bulk_orders b ON b.id = pay.bulk_order_id
+            WHERE pay.status = 'VERIFIED' AND (p.id IS NULL OR p.deleted_at IS NULL)
             ORDER BY pay.id DESC");
         csv_download("sb-osun-payments-{$date}.csv", ['Reference', 'Registration', 'Name', 'Buyer email', 'Seats', 'Amount', 'Type', 'Instalment', 'Status', 'Paid At'], array_map(
             static fn(array $r): array => [
@@ -527,7 +717,9 @@ function admin_report_export(): void
     if ($type === 'attendance') {
         $rows = db_all("SELECT p.registration_id, p.surname, p.other_name, c.name AS class_name, h.name AS house_name, a.status, a.check_in_time, a.checked_in_by
                         FROM participants p LEFT JOIN classes c ON c.id = p.class_id LEFT JOIN houses h ON h.id = p.house_id
-                        LEFT JOIN attendance a ON a.participant_id = p.id WHERE p.deleted_at IS NULL ORDER BY p.surname");
+                        LEFT JOIN attendance a ON a.participant_id = p.id
+                        WHERE p.deleted_at IS NULL AND p.payment_status = 'FULLY_PAID' AND p.profile_completed = 1
+                        ORDER BY p.surname");
         csv_download("sb-osun-attendance-{$date}.csv", ['Registration', 'Surname', 'Other Name', 'Class', 'House', 'Status', 'Check-in Time', 'Checked In By'], array_map(
             static fn(array $r): array => [$r['registration_id'], $r['surname'], $r['other_name'], $r['class_name'], $r['house_name'], $r['status'] ?? 'NOT_ARRIVED', $r['check_in_time'], $r['checked_in_by']],
             $rows
@@ -550,7 +742,12 @@ function admin_report_export(): void
         ));
     }
 
-    $rows = db_all("SELECT p.*, c.name AS class_name, h.name AS house_name FROM participants p LEFT JOIN classes c ON c.id = p.class_id LEFT JOIN houses h ON h.id = p.house_id WHERE p.deleted_at IS NULL ORDER BY p.id DESC");
+    if ($type === 'exceptions' || $type === 'payment_exceptions') {
+        $_GET['type'] = $type === 'payment_exceptions' ? 'payments' : 'registrations';
+        admin_exceptions_export();
+    }
+
+    $rows = db_all("SELECT p.*, c.name AS class_name, h.name AS house_name FROM participants p LEFT JOIN classes c ON c.id = p.class_id LEFT JOIN houses h ON h.id = p.house_id WHERE p.deleted_at IS NULL AND p.payment_status = 'FULLY_PAID' AND p.profile_completed = 1 ORDER BY p.id DESC");
     audit('EXPORT_REPORT', 'report', 'registrations');
     csv_download("sb-osun-registrations-{$date}.csv", ['Registration', 'Surname', 'Other Name', 'Gender', 'Age Group', 'Category', 'Class', 'Zone', 'Phone', 'Email', 'Payment', 'House', 'Attendance', 'Registered'], array_map(
         static fn(array $r): array => [$r['registration_id'], $r['surname'], $r['other_name'], $r['gender'], $r['age_group'], $r['category'], $r['class_name'], $r['zone'], $r['phone'], $r['email'], $r['payment_status'], $r['house_name'], $r['attendance_status'], $r['created_at']],

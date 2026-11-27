@@ -9,11 +9,13 @@
 <div class="admin-grid admin-grid-2">
   <?php
   $reports = [
-      ['registrations', 'Registration report', 'Participant, gender, age group, category, class, zone, payment and attendance.'],
-      ['payments', 'Payment report', 'Participant, amount, payment type, instalment number and status.'],
-      ['attendance', 'Attendance report', 'Participant, class, house, check-in status, time and staff member.'],
+      ['registrations', 'Confirmed registration report', 'Fully paid delegates with completed details only.'],
+      ['payments', 'Verified payment report', 'Successfully verified payments only.'],
+      ['attendance', 'Confirmed attendance report', 'Check-in status for fully paid, completed delegates.'],
       ['houses', 'House report', 'House, gender, capacity, occupants and available spaces.'],
       ['newsletter', 'Newsletter report', 'Subscriber email, name, status, source and dates.'],
+      ['exceptions', 'Registration exceptions', 'Pending, partial, unpaid or incomplete registrations.'],
+      ['payment_exceptions', 'Payment exceptions', 'Pending, failed or refunded payment attempts.'],
   ];
   foreach ($reports as [$type, $title, $desc]): ?>
     <section class="panel">

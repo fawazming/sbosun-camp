@@ -1,13 +1,11 @@
 <?php
 $cards = [
-    ['Total registered', number_format($stats['total']), '', 'All active records'],
-    ['Fully paid', number_format($stats['fully']), 'text-green', 'Ready for check-in'],
-    ['Partially paid', number_format($stats['partial']), 'text-amber', 'Instalment delegates'],
-    ['Payment pending', number_format($stats['not_paid']), 'text-red', 'No verified payment yet'],
-    ['Expected at camp', number_format($stats['expected']), '', 'Active delegates'],
+    ['Confirmed delegates', number_format($stats['confirmed']), 'text-green', 'Fully paid + details complete'],
+    ['Fully paid', number_format($stats['fully']), '', 'Payment verified'],
+    ['Registered profiles', number_format($stats['registered']), '', 'Details complete'],
     ['Present', number_format($stats['present']), 'text-green', 'Checked in'],
-    ['Not yet arrived', number_format($stats['not_arrived']), 'text-amber', 'Expected arrivals'],
-    ['Attendance', $stats['attendance_pct'] . '%', '', 'Present / expected'],
+    ['Attendance', $stats['attendance_pct'] . '%', '', 'Present / confirmed'],
+    ['Needs attention', number_format($stats['attention']), 'text-amber', 'Pending, partial or incomplete'],
 ];
 $maxZone = 1;
 foreach ($byZone as $z) { $maxZone = max($maxZone, (int) $z['total']); }
@@ -20,7 +18,8 @@ foreach ($byZone as $z) { $maxZone = max($maxZone, (int) $z['total']); }
   </div>
   <div class="bulk-actions">
     <a class="btn btn-green btn-sm" href="<?= e(url('admin/check-in')) ?>">Open check-in mode</a>
-    <a class="btn btn-outline-green btn-sm" href="<?= e(url('admin/participants')) ?>">View participants</a>
+    <a class="btn btn-outline-green btn-sm" href="<?= e(url('admin/participants')) ?>">Confirmed participants</a>
+    <a class="btn btn-outline-green btn-sm" href="<?= e(url('admin/exceptions')) ?>">Exceptions &amp; queries</a>
     <a class="btn btn-outline-green btn-sm" href="<?= e(url('admin/reports')) ?>">Export reports</a>
   </div>
 </div>
@@ -39,8 +38,8 @@ foreach ($byZone as $z) { $maxZone = max($maxZone, (int) $z['total']); }
   <section class="panel">
     <h2>Revenue &amp; payments</h2>
     <div class="kv"><span>Verified money collected</span><span style="color:var(--green);font-size:16px"><?= money($stats['collected']) ?></span></div>
-    <div class="kv"><span>Pending transactions</span><span><?= number_format($stats['pending_tx']) ?></span></div>
-    <div class="kv"><span>Registrations today</span><span><?= number_format($stats['today']) ?></span></div>
+    <div class="kv"><span>Confirmed today</span><span><?= number_format($stats['today']) ?></span></div>
+    <div class="kv"><span>Pending transactions</span><span><?= number_format($stats['pending_tx']) ?> · <a href="<?= e(url('admin/exceptions')) ?>" style="color:var(--green);font-weight:800">review</a></span></div>
     <div class="kv"><span>Early-bird deadline</span><span><?= e(nice_datetime((string) setting('early_bird_deadline'))) ?></span></div>
     <div class="kv"><span>Pricing phase</span><span><span class="badge badge-<?= phase() === 'EARLY_BIRD' ? 'gold' : 'slate' ?>"><?= e(phase_label()) ?> · <?= money(current_fee() + gateway_charge()) ?></span></span></div>
     <div class="kv"><span>Payment mode</span><span><span class="badge badge-slate"><?= e(payment_mode()) ?></span></span></div>
@@ -82,26 +81,26 @@ foreach ($byZone as $z) { $maxZone = max($maxZone, (int) $z['total']); }
     <?php endforeach; ?>
   </section>
   <section class="panel">
-    <h2>Pending payments</h2>
-    <?php if (!$pending): ?><p class="empty">Nothing pending.</p><?php else: foreach ($pending as $p): ?>
-      <div style="border-bottom:1px solid #f1f5f0;padding:7px 0">
-        <div style="display:flex;justify-content:space-between;gap:8px;font-size:11.5px;font-weight:800"><span><?= e(!empty($p['bulk_order_id']) ? 'Bulk · ' . ($p['buyer_email'] ?: 'buyer') : delegate_name($p)) ?></span><span><?= money((int) $p['amount']) ?></span></div>
-        <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted)"><span><?= e(!empty($p['bulk_order_id']) ? ((int) ($p['bulk_seats'] ?? 0)) . ' seats' : ($p['registration_id'] ?: 'Profile pending')) ?> · <?= e($p['payment_type'] === 'FULL' ? 'Full' : ($p['payment_type'] === 'BULK' ? 'Bulk' : 'Instalment ' . $p['installment_number'])) ?></span><span><?= e(nice_date($p['created_at'], 'j M')) ?></span></div>
-      </div>
-    <?php endforeach; ?><a class="btn btn-outline-green btn-sm" style="margin-top:10px" href="<?= e(url('admin/payments', ['status' => 'PENDING'])) ?>">Review payments</a><?php endif; ?>
+    <h2>Needs attention</h2>
+    <div class="kv"><span>Incomplete profiles</span><span><?= number_format($stats['incomplete']) ?></span></div>
+    <div class="kv"><span>Partially paid</span><span><?= number_format($stats['partial']) ?></span></div>
+    <div class="kv"><span>Not paid</span><span><?= number_format($stats['not_paid']) ?></span></div>
+    <div class="kv"><span>Pending transactions</span><span><?= number_format($stats['pending_tx']) ?></span></div>
+    <div class="kv"><span>Failed transactions</span><span><?= number_format($stats['failed_tx']) ?></span></div>
+    <a class="btn btn-outline-green btn-sm" style="margin-top:10px" href="<?= e(url('admin/exceptions')) ?>">Open exceptions &amp; advanced query</a>
   </section>
 </div>
 
 <section class="panel" style="margin-top:16px">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">
-    <h2 style="margin:0">Latest registrations</h2>
-    <a class="btn btn-outline-green btn-sm" href="<?= e(url('admin/participants')) ?>">View all</a>
+    <h2 style="margin:0">Latest confirmed delegates</h2>
+    <a class="btn btn-outline-green btn-sm" href="<?= e(url('admin/participants')) ?>">View all confirmed</a>
   </div>
   <div class="table-wrap" style="border:0">
     <table class="table">
       <thead><tr><th>Delegate</th><th>Category</th><th>Zone</th><th>Class</th><th>House</th><th>Payment</th><th>Registered</th></tr></thead>
       <tbody>
-      <?php if (!$recent): ?><tr><td colspan="7" class="empty">No registrations yet. Share the camp registration page to get started.</td></tr><?php endif; ?>
+      <?php if (!$recent): ?><tr><td colspan="7" class="empty">No confirmed delegates yet. Pending and incomplete records are on the Exceptions page.</td></tr><?php endif; ?>
       <?php foreach ($recent as $r): ?>
         <tr data-row-href="<?= e(url('admin/participants/' . $r['id'])) ?>">
           <td><div class="name"><?= e(delegate_name($r)) ?></div><div class="sub mono"><?= e($r['registration_id']) ?><?= (int) ($r['profile_completed'] ?? 0) === 0 ? ' · details pending' : '' ?></div></td>
