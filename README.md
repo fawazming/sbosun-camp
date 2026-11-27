@@ -244,6 +244,7 @@ Contract implemented in `app/payments.php`:
 - Opening `/complete/{token}` or the portal after a closed gateway tab re-runs verification for pending hosted payments. Admins can also press **Re-verify** on a pending gateway payment.
 - Webhook: `POST /index.php?r=payment/webhook` with the HMAC-SHA512 signature header (default `Payvessel-Http-Signature`). Optional IP allowlist. Duplicate deliveries are recorded as `DUPLICATE_PAYMENT` and never double-credit. Failed/pending statuses are applied rather than blindly marking the order paid.
 - Fully paid payments have a one-click **Confirm** action that re-queries the gateway using the provider reference, compares status/amount/access code, shows a result and analysis page, and writes a `CONFIRM_PAYMENT` audit entry without changing the payment.
+- The Payments page also has a one-click **Bulk confirm** run for up to 50 verified gateway payments, with an aggregated result table and `BULK_CONFIRM_PAYMENTS` audit summary.
 - The sandbox is refused when `APP_ENV=production`, so a live deployment can never let a buyer mark their own order paid via `PAYMENT_MODE=mock`.
 
 No secret is displayed in the admin UI. Settings shows only “configured / not configured”.

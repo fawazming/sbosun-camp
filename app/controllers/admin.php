@@ -578,6 +578,63 @@ function admin_payment_confirm(array $params): void
     ], 'admin/layout');
 }
 
+function admin_payments_bulk_confirm(): void
+{
+    $admin = require_admin(['FINANCE_ADMIN', 'SUPER_ADMIN']);
+    verify_csrf();
+
+    $search = trim((string) post('q', ''));
+    $where = "pay.status = 'VERIFIED' AND pay.provider = 'payvessel'";
+    $params = [];
+    if ($search !== '') {
+        $where .= ' AND (pay.reference LIKE ? OR pay.provider_reference LIKE ? OR p.registration_id LIKE ? OR p.surname LIKE ? OR p.other_name LIKE ? OR b.buyer_email LIKE ?)';
+        $like = '%' . $search . '%';
+        array_push($params, $like, $like, $like, $like, $like, $like);
+    }
+
+    $rows = db_all(
+        "SELECT pay.*, p.registration_id, p.surname, p.other_name, b.buyer_email, b.seats AS bulk_seats
+         FROM payments pay
+         LEFT JOIN participants p ON p.id = pay.participant_id
+         LEFT JOIN bulk_orders b ON b.id = pay.bulk_order_id
+         WHERE {$where} ORDER BY pay.id DESC LIMIT 50",
+        $params
+    );
+
+    $counts = ['confirmed' => 0, 'mismatch' => 0, 'pending' => 0, 'failed' => 0, 'amount_missing' => 0, 'unverifiable' => 0, 'other' => 0];
+    $results = [];
+    $attention = [];
+    foreach ($rows as $payment) {
+        $analysis = payment_confirmation_analysis($payment);
+        $verdict = (string) $analysis['verdict'];
+        $key = array_key_exists($verdict, $counts) ? $verdict : 'other';
+        $counts[$key]++;
+        $results[] = ['payment' => $payment, 'analysis' => $analysis];
+        if (in_array($verdict, ['mismatch', 'failed', 'amount_missing', 'unverifiable'], true)) {
+            $attention[] = (string) $payment['reference'];
+        }
+    }
+
+    audit('BULK_CONFIRM_PAYMENTS', 'payments', 'verified', null, [
+        'checked'   => count($results),
+        'counts'    => $counts,
+        'search'    => $search,
+        'attention' => $attention,
+        'admin'     => $admin['name'],
+    ]);
+    if ($attention !== []) {
+        log_warning('Bulk payment confirmation found exceptions', ['count' => count($attention)]);
+    }
+
+    view('admin/payment-bulk-confirm', [
+        'title'   => 'Bulk confirm payments',
+        'admin'   => $admin,
+        'results' => $results,
+        'counts'  => $counts,
+        'search'  => $search,
+    ], 'admin/layout');
+}
+
 function admin_payments_export(): void
 {
     $admin = require_admin(['FINANCE_ADMIN', 'VIEWER', 'SUPER_ADMIN']);

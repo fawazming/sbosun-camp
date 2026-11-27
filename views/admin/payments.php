@@ -10,6 +10,13 @@ $query = $_GET; unset($query['r']);
   </div>
   <div class="bulk-actions">
     <a class="btn btn-green btn-sm" href="<?= e(url('admin/payments/export', ['status' => $status])) ?>">Export CSV</a>
+    <?php if (admin_can(['FINANCE_ADMIN'])): ?>
+      <form method="post" action="<?= e(url('admin/payments/bulk-confirm')) ?>" style="display:inline">
+        <?= csrf_field() ?>
+        <input type="hidden" name="q" value="<?= e((string) request('q', '')) ?>">
+        <button class="btn btn-outline-green btn-sm" type="submit" data-confirm="Run gateway confirmation for the most recent verified gateway payments? No payment data will be changed.">Bulk confirm</button>
+      </form>
+    <?php endif; ?>
     <a class="btn btn-outline-green btn-sm" href="<?= e(url('admin/exceptions')) ?>">Exceptions &amp; pending</a>
     <a class="btn btn-outline-green btn-sm" href="<?= e(url('admin/participants')) ?>">Confirmed participants</a>
   </div>
