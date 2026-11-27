@@ -52,7 +52,7 @@ function admin_dashboard(): void
         'incomplete' => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND p.profile_completed = 0{$scope}", $scopeParams, 0),
         'partial'    => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND p.payment_status = 'PARTIALLY_PAID'{$scope}", $scopeParams, 0),
         'not_paid'   => (int) db_value("SELECT COUNT(*) FROM participants p WHERE p.deleted_at IS NULL AND p.payment_status = 'NOT_PAID'{$scope}", $scopeParams, 0),
-        'collected'  => (int) db_value("SELECT COALESCE(SUM(pay.amount),0) FROM payments pay LEFT JOIN participants p ON p.id = pay.participant_id WHERE pay.status = 'VERIFIED' AND (p.id IS NULL OR p.deleted_at IS NULL){$scope}", $scopeParams, 0),
+        'collected'  => (int) db_value("SELECT COALESCE(SUM(pay.amount),0) FROM payments pay LEFT JOIN participants p ON p.id = pay.participant_id WHERE pay.status = 'VERIFIED' AND pay.provider <> 'bulk' AND (p.id IS NULL OR p.deleted_at IS NULL){$scope}", $scopeParams, 0),
         'pending_tx' => (int) db_value("SELECT COUNT(*) FROM payments pay LEFT JOIN participants p ON p.id = pay.participant_id WHERE pay.status = 'PENDING' AND (p.id IS NULL OR p.deleted_at IS NULL){$scope}", $scopeParams, 0),
         'failed_tx'  => (int) db_value("SELECT COUNT(*) FROM payments pay LEFT JOIN participants p ON p.id = pay.participant_id WHERE pay.status = 'FAILED' AND (p.id IS NULL OR p.deleted_at IS NULL){$scope}", $scopeParams, 0),
         'today'      => (int) db_value("SELECT COUNT(*) FROM participants p WHERE {$confirmedWhere} AND substr(p.created_at,1,10) = ?", array_merge([date('Y-m-d')], $scopeParams), 0),
@@ -427,7 +427,7 @@ function admin_payments(): void
         $status = 'VERIFIED';
     }
     $search = trim((string) request('q', ''));
-    $where = '1=1';
+    $where = "pay.provider <> 'bulk'";
     $params = [];
     if ($status !== 'ALL') {
         $where .= ' AND pay.status = ?';
@@ -447,10 +447,10 @@ function admin_payments(): void
          WHERE {$where} ORDER BY pay.id DESC LIMIT 300",
         $params
     );
-    $collected = (int) db_value("SELECT COALESCE(SUM(amount),0) FROM payments WHERE status = 'VERIFIED'", [], 0);
+    $collected = (int) db_value("SELECT COALESCE(SUM(amount),0) FROM payments WHERE status = 'VERIFIED' AND provider <> 'bulk'", [], 0);
     $counts = [
         'PENDING' => count_rows('payments', "status = 'PENDING'"),
-        'VERIFIED' => count_rows('payments', "status = 'VERIFIED'"),
+        'VERIFIED' => count_rows('payments', "status = 'VERIFIED' AND provider <> 'bulk'"),
         'FAILED' => count_rows('payments', "status = 'FAILED'"),
         'REFUNDED' => count_rows('payments', "status = 'REFUNDED'"),
     ];
@@ -656,7 +656,7 @@ function admin_payments_export(): void
     if ($status === '') {
         $status = 'VERIFIED';
     }
-    $where = 'p.id IS NULL OR p.deleted_at IS NULL';
+    $where = "(p.id IS NULL OR p.deleted_at IS NULL) AND pay.provider <> 'bulk'";
     $params = [];
     if ($status !== 'ALL') {
         $where .= ' AND pay.status = ?';
@@ -824,7 +824,7 @@ function admin_report_export(): void
             FROM payments pay
             LEFT JOIN participants p ON p.id = pay.participant_id
             LEFT JOIN bulk_orders b ON b.id = pay.bulk_order_id
-            WHERE pay.status = 'VERIFIED' AND (p.id IS NULL OR p.deleted_at IS NULL)
+            WHERE pay.status = 'VERIFIED' AND pay.provider <> 'bulk' AND (p.id IS NULL OR p.deleted_at IS NULL)
             ORDER BY pay.id DESC");
         csv_download("sb-osun-payments-{$date}.csv", ['Reference', 'Registration', 'Name', 'Buyer email', 'Seats', 'Amount', 'Type', 'Instalment', 'Status', 'Paid At'], array_map(
             static fn(array $r): array => [

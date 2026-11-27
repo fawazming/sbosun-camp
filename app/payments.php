@@ -823,7 +823,7 @@ function refresh_bulk_order(int $orderId): array
         return [];
     }
     $paid = (int) db_value(
-        "SELECT COALESCE(SUM(amount),0) FROM payments WHERE bulk_order_id = ? AND status = 'VERIFIED'",
+        "SELECT COALESCE(SUM(amount),0) FROM payments WHERE bulk_order_id = ? AND status = 'VERIFIED' AND provider <> 'bulk'",
         [$orderId],
         0
     );
