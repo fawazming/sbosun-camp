@@ -26,7 +26,7 @@ $cards = [
   <div>
     <p class="eyebrow">Reconciliation · bulk · read-only</p>
     <h1>Bulk gateway confirmation</h1>
-    <p class="sub">Up to 50 most recent verified gateway payments<?= $search !== '' ? ' matching “' . e($search) . '”' : '' ?>. No payment data was changed.</p>
+    <p class="sub">Up to 50 most recent verified gateway payments<?= $search !== '' ? ' matching “' . e($search) . '”' : '' ?><?= ($from !== '' || $to !== '') ? ' · ' . e($from !== '' ? $from : 'start') . ' → ' . e($to !== '' ? $to : 'today') : '' ?>. No payment data was changed.</p>
   </div>
   <div class="bulk-actions">
     <a class="btn btn-outline-green btn-sm" href="<?= e(url('admin/payments')) ?>">Back to payments</a>
@@ -45,9 +45,11 @@ $cards = [
 
 <div class="panel" style="margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
   <p class="small muted" style="margin:0">This run is logged once as <span class="mono">BULK_CONFIRM_PAYMENTS</span> with the summary and affected references.</p>
-  <form method="post" action="<?= e(url('admin/payments/bulk-confirm')) ?>" style="display:flex;gap:8px;align-items:center">
+  <form method="post" action="<?= e(url('admin/payments/bulk-confirm')) ?>" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <?= csrf_field() ?>
     <input class="input" type="search" name="q" value="<?= e($search) ?>" placeholder="Limit to search…" style="min-width:220px">
+    <input class="input" type="date" name="from" value="<?= e($from) ?>" title="From">
+    <input class="input" type="date" name="to" value="<?= e($to) ?>" title="To">
     <button class="btn btn-green btn-sm" type="submit">Run again</button>
   </form>
 </div>

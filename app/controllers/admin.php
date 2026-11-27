@@ -584,12 +584,22 @@ function admin_payments_bulk_confirm(): void
     verify_csrf();
 
     $search = trim((string) post('q', ''));
+    $from = trim((string) post('from', ''));
+    $to = trim((string) post('to', ''));
     $where = "pay.status = 'VERIFIED' AND pay.provider = 'payvessel'";
     $params = [];
     if ($search !== '') {
         $where .= ' AND (pay.reference LIKE ? OR pay.provider_reference LIKE ? OR p.registration_id LIKE ? OR p.surname LIKE ? OR p.other_name LIKE ? OR b.buyer_email LIKE ?)';
         $like = '%' . $search . '%';
         array_push($params, $like, $like, $like, $like, $like, $like);
+    }
+    if ($from !== '') {
+        $where .= ' AND COALESCE(pay.paid_at, pay.created_at) >= ?';
+        $params[] = $from . ' 00:00:00';
+    }
+    if ($to !== '') {
+        $where .= ' AND COALESCE(pay.paid_at, pay.created_at) <= ?';
+        $params[] = $to . ' 23:59:59';
     }
 
     $rows = db_all(
@@ -619,6 +629,8 @@ function admin_payments_bulk_confirm(): void
         'checked'   => count($results),
         'counts'    => $counts,
         'search'    => $search,
+        'from'      => $from,
+        'to'        => $to,
         'attention' => $attention,
         'admin'     => $admin['name'],
     ]);
@@ -632,6 +644,8 @@ function admin_payments_bulk_confirm(): void
         'results' => $results,
         'counts'  => $counts,
         'search'  => $search,
+        'from'    => $from,
+        'to'      => $to,
     ], 'admin/layout');
 }
 

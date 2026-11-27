@@ -14,6 +14,8 @@ $query = $_GET; unset($query['r']);
       <form method="post" action="<?= e(url('admin/payments/bulk-confirm')) ?>" style="display:inline">
         <?= csrf_field() ?>
         <input type="hidden" name="q" value="<?= e((string) request('q', '')) ?>">
+        <input class="input" type="date" name="from" value="<?= e((string) request('from', '')) ?>" title="From (paid date)" style="width:auto">
+        <input class="input" type="date" name="to" value="<?= e((string) request('to', '')) ?>" title="To (paid date)" style="width:auto">
         <button class="btn btn-outline-green btn-sm" type="submit" data-confirm="Run gateway confirmation for the most recent verified gateway payments? No payment data will be changed.">Bulk confirm</button>
       </form>
     <?php endif; ?>
