@@ -54,6 +54,7 @@ return [
     ['GET',  'admin/payments',                'admin_payments'],
     ['GET',  'admin/payments/export',         'admin_payments_export'],
     ['POST', 'admin/payments/{id}/action',    'admin_payment_action'],
+    ['POST', 'admin/payments/{id}/confirm',   'admin_payment_confirm'],
     ['GET',  'admin/check-in',                'admin_checkin'],
     ['POST', 'admin/check-in/action',         'admin_checkin_action'],
     ['GET',  'admin/houses',                  'admin_houses'],

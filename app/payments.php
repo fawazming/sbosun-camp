@@ -1443,6 +1443,139 @@ function payment_verify(string $reference, array $payment): array
     return hosted_verify($reference !== '' ? $reference : (string) ($payment['provider_reference'] ?: $payment['reference']));
 }
 
+/**
+ * Read-only reconciliation of a fully paid payment against its gateway.
+ * Never changes the payment. The result is shown to admins and audit-logged.
+ */
+function payment_confirmation_analysis(array $payment): array
+{
+    $provider = (string) ($payment['provider'] ?? '');
+    $providerReference = trim((string) ($payment['provider_reference'] ?? ''));
+    $localAmount = (int) ($payment['amount'] ?? 0);
+    $localAccess = trim((string) ($payment['access_code'] ?? ''));
+    $external = $provider === 'payvessel';
+    $gateway = null;
+    $notes = [];
+    $checks = [];
+
+    $checks['local_verified'] = (string) ($payment['status'] ?? '') === 'VERIFIED';
+    if (!$checks['local_verified']) {
+        $notes[] = 'This payment is not marked VERIFIED locally.';
+    }
+
+    if (!$external) {
+        $label = $provider === 'mock' ? 'sandbox payment' : ($provider === 'manual_transfer' ? 'manual bank transfer' : 'bulk seat allocation');
+        $notes[] = 'No external gateway check is available for a ' . $label . '.';
+        $checks['provider_reference'] = $providerReference !== '';
+        $checks['gateway_ok'] = null;
+        $checks['gateway_paid'] = null;
+        $checks['amount_match'] = null;
+        $checks['access_code_match'] = null;
+        return [
+            'verdict'            => $provider === 'mock' ? 'sandbox' : ($provider === 'manual_transfer' ? 'manual' : 'bulk'),
+            'external'           => false,
+            'provider'           => $provider,
+            'provider_reference' => $providerReference,
+            'local_status'       => (string) ($payment['status'] ?? ''),
+            'local_amount'       => $localAmount,
+            'gateway_status'     => null,
+            'gateway_amount'     => null,
+            'gateway_reference'  => null,
+            'amount_match'       => null,
+            'access_code_status' => $localAccess === '' ? 'not_stored' : 'not_returned',
+            'message'            => '',
+            'checks'             => $checks,
+            'notes'              => $notes,
+        ];
+    }
+
+    $checks['provider_reference'] = $providerReference !== '';
+    if ($providerReference === '') {
+        $notes[] = 'The payment has no provider reference, so the gateway cannot be queried.';
+        return [
+            'verdict'            => 'unverifiable',
+            'external'           => true,
+            'provider'           => $provider,
+            'provider_reference' => '',
+            'local_status'       => (string) ($payment['status'] ?? ''),
+            'local_amount'       => $localAmount,
+            'gateway_status'     => null,
+            'gateway_amount'     => null,
+            'gateway_reference'  => null,
+            'amount_match'       => null,
+            'access_code_status' => $localAccess === '' ? 'not_stored' : 'not_checked',
+            'message'            => 'Missing provider reference.',
+            'checks'             => $checks,
+            'notes'              => $notes,
+        ];
+    }
+
+    $gateway = payment_verify($providerReference, $payment);
+    $gatewayAmount = array_key_exists('amount', $gateway) ? $gateway['amount'] : null;
+    $gatewayAccess = $gateway['access_code'] ?? null;
+    $amountMatch = $gatewayAmount !== null ? ((int) $gatewayAmount === $localAmount) : null;
+
+    $accessStatus = 'not_returned';
+    if ($gatewayAccess !== null && $gatewayAccess !== '') {
+        if ($localAccess === '') {
+            $accessStatus = 'local_missing';
+        } elseif (hash_equals($localAccess, (string) $gatewayAccess)) {
+            $accessStatus = 'match';
+        } else {
+            $accessStatus = 'mismatch';
+        }
+    }
+
+    $checks['gateway_ok'] = !empty($gateway['ok']);
+    $checks['gateway_paid'] = !empty($gateway['paid']);
+    $checks['amount_returned'] = $gatewayAmount !== null;
+    $checks['amount_match'] = $amountMatch;
+    $checks['access_code_match'] = $accessStatus === 'mismatch' ? false : ($accessStatus === 'match' ? true : null);
+
+    if (empty($gateway['ok'])) {
+        $verdict = 'unverifiable';
+        $notes[] = 'Gateway verification failed: ' . (string) ($gateway['message'] ?? $gateway['status'] ?? 'unknown error');
+    } elseif (empty($gateway['paid'])) {
+        $verdict = !empty($gateway['pending']) ? 'pending' : 'failed';
+        $notes[] = 'Gateway did not report this payment as paid (status: ' . (string) ($gateway['status'] ?? 'unknown') . ').';
+    } elseif ($gatewayAmount === null) {
+        $verdict = 'amount_missing';
+        $notes[] = 'Gateway reported paid but did not return an amount.';
+    } elseif (!$amountMatch) {
+        $verdict = 'mismatch';
+        $notes[] = 'Gateway amount ' . money((int) $gatewayAmount) . ' does not match local amount ' . money($localAmount) . '.';
+    } elseif ($accessStatus === 'mismatch') {
+        $verdict = 'mismatch';
+        $notes[] = 'Gateway access code does not match the locally stored access code.';
+    } else {
+        $verdict = 'confirmed';
+        $notes[] = 'Gateway status, amount and access code agree with the local verified payment.';
+    }
+    if ($gatewayAmount === null && !empty($gateway['paid'])) {
+        $notes[] = 'Treat this as unconfirmed until the gateway returns an amount.';
+    }
+    if ($accessStatus === 'not_returned') {
+        $notes[] = 'Gateway did not return an access code; amount and status were still checked.';
+    }
+
+    return [
+        'verdict'            => $verdict,
+        'external'           => true,
+        'provider'           => $provider,
+        'provider_reference' => $providerReference,
+        'local_status'       => (string) ($payment['status'] ?? ''),
+        'local_amount'       => $localAmount,
+        'gateway_status'     => (string) ($gateway['status'] ?? ''),
+        'gateway_amount'     => $gatewayAmount,
+        'gateway_reference'  => (string) ($gateway['reference'] ?? ''),
+        'amount_match'       => $amountMatch,
+        'access_code_status' => $accessStatus,
+        'message'            => (string) ($gateway['message'] ?? ''),
+        'checks'             => $checks,
+        'notes'              => $notes,
+    ];
+}
+
 /** A concurrent callback may have verified while this one was still deciding. */
 function payment_settle_failure(array $payment, string $message): array
 {

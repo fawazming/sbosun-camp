@@ -88,6 +88,10 @@ $query = $_GET; unset($query['r']);
                   </form>
                 <?php endif; ?>
               <?php elseif ($p['status'] === 'VERIFIED' && admin_can(['FINANCE_ADMIN'])): ?>
+                <form method="post" action="<?= e(url('admin/payments/' . $p['id'] . '/confirm')) ?>" style="margin-bottom:4px">
+                  <?= csrf_field() ?>
+                  <button class="btn btn-outline-green btn-sm" type="submit"><?= ($p['provider'] ?? '') === 'payvessel' ? 'Confirm' : 'Audit' ?></button>
+                </form>
                 <details>
                   <summary class="small" style="color:var(--red);font-weight:800;cursor:pointer">Refund</summary>
                   <form method="post" action="<?= e(url('admin/payments/' . $p['id'] . '/action')) ?>" style="margin-top:5px;min-width:170px" data-confirm="Record this refund? It is logged to the audit trail.">

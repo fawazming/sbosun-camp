@@ -524,6 +524,60 @@ function admin_payment_action(array $params): void
     redirect_route($target);
 }
 
+function admin_payment_confirm(array $params): void
+{
+    $admin = require_admin(['FINANCE_ADMIN', 'SUPER_ADMIN']);
+    verify_csrf();
+    $payment = db_one('SELECT * FROM payments WHERE id = ?', [(int) $params['id']]);
+    if (!$payment) {
+        flash('error', 'Payment not found.');
+        redirect_route('admin/payments');
+    }
+    if ((string) $payment['status'] !== 'VERIFIED') {
+        flash('error', 'Only fully paid (verified) payments can be confirmed against the gateway.');
+        redirect_route('admin/payments');
+    }
+
+    $analysis = payment_confirmation_analysis($payment);
+    $participant = (int) $payment['participant_id'] > 0
+        ? db_one('SELECT * FROM participants WHERE id = ?', [$payment['participant_id']])
+        : null;
+    $bulkOrder = !empty($payment['bulk_order_id'])
+        ? db_one('SELECT * FROM bulk_orders WHERE id = ?', [$payment['bulk_order_id']])
+        : null;
+
+    audit('CONFIRM_PAYMENT', 'payment', (string) $payment['reference'], [
+        'status' => $payment['status'],
+        'amount' => (int) $payment['amount'],
+    ], [
+        'verdict'            => $analysis['verdict'],
+        'provider'           => $analysis['provider'],
+        'provider_reference' => $analysis['provider_reference'],
+        'gateway_status'     => $analysis['gateway_status'],
+        'gateway_amount'     => $analysis['gateway_amount'],
+        'local_amount'       => $analysis['local_amount'],
+        'amount_match'       => $analysis['amount_match'],
+        'access_code_status' => $analysis['access_code_status'],
+        'admin'              => $admin['name'],
+    ]);
+
+    if (in_array($analysis['verdict'], ['mismatch', 'failed', 'unverifiable'], true)) {
+        log_warning('Payment confirmation needs attention', [
+            'reference' => $payment['reference'],
+            'verdict'   => $analysis['verdict'],
+        ]);
+    }
+
+    view('admin/payment-confirm', [
+        'title'       => 'Confirm payment',
+        'admin'       => $admin,
+        'payment'     => $payment,
+        'participant' => $participant,
+        'bulkOrder'   => $bulkOrder,
+        'analysis'    => $analysis,
+    ], 'admin/layout');
+}
+
 function admin_payments_export(): void
 {
     $admin = require_admin(['FINANCE_ADMIN', 'VIEWER', 'SUPER_ADMIN']);
