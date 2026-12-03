@@ -49,6 +49,7 @@ The interface, brand system and user journeys were extracted from the SB HIC Nex
   - Super Admin, Registration Admin, Finance Admin, Attendance Admin, House Admin, Viewer, Zone Admin.
 - Dashboard: registrations, paid/partial/pending, expected vs present, attendance %, verified revenue, pending transactions, zone/category/gender splits, house occupancy, latest registrations and pending payments.
 - Participants: combined filters (search, gender, category, payment, attendance, house, zone, date range), pagination, filtered CSV export, detail view with protected welfare fields, incomplete-profile badge, check-in/undo, house assignment, soft-delete.
+- **Delegate swap/edit**: Registration Admins and Super Admins can edit a paid delegate’s identity, contact, category, class, zone and welfare details without changing the registration ID, token, payment history or paid amounts. Changes are audit-logged; a gender change clears an incompatible house and re-assigns when eligible.
 - Payments: status tabs, search (including bulk buyers), verified total, manual approval, refund with reason, CSV export.
 - **Bulk orders**: buyer, seats, amount, payment status and form-completion progress, with a direct link to the buyer portal.
 - **Database viewer** (Super Admin only): browse every table with row counts, column metadata, paginated data (password hashes masked), and a read-only SELECT/WITH query console capped at 200 rows. Write/schema statements are blocked.

@@ -12,6 +12,9 @@ $profileComplete = (int) ($participant['profile_completed'] ?? 0) === 1;
     <p class="sub"><span class="mono"><?= e($participant['registration_id']) ?></span> · <?= e($participant['category']) ?> · <?= e($participant['zone']) ?></p>
   </div>
   <div class="bulk-actions">
+    <?php if (in_array($admin['role'], ['REGISTRATION_ADMIN', 'SUPER_ADMIN'], true)): ?>
+      <a class="btn btn-gold btn-sm" href="#edit-delegate">Edit / swap details</a>
+    <?php endif; ?>
     <a class="btn btn-outline-green btn-sm" href="<?= e(url('id-card/' . $participant['token'])) ?>" target="_blank" rel="noopener">ID card ↗</a>
     <a class="btn btn-outline-green btn-sm" href="<?= e(url('portal/' . $participant['token'])) ?>" target="_blank" rel="noopener">Delegate portal ↗</a>
     <span class="<?= e(badge_class($participant['payment_status'])) ?>"><?= e(payment_status_label($participant['payment_status'])) ?></span>
@@ -117,6 +120,68 @@ $profileComplete = (int) ($participant['profile_completed'] ?? 0) === 1;
     <?php endif; ?>
   </aside>
 </div>
+
+<section class="panel" style="margin-top:16px" id="edit-delegate">
+  <?php if (in_array($admin['role'], ['REGISTRATION_ADMIN', 'SUPER_ADMIN'], true)): ?>
+    <details>
+      <summary style="cursor:pointer;font-weight:900;color:var(--green);font-size:15px">Edit / swap delegate details</summary>
+      <p class="small muted" style="margin:8px 0 14px">Use this to replace one delegate with another in the same paid seat. The registration ID, token, payment history and amounts are not changed.</p>
+      <form method="post" action="<?= e(url('admin/participants/' . $participant['id'] . '/action')) ?>">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="update_details">
+        <div class="form-grid">
+          <div class="field span-6"><label>Surname *</label><input class="input" name="surname" value="<?= e((string) $participant['surname']) ?>" required></div>
+          <div class="field span-6"><label>Other name *</label><input class="input" name="other_name" value="<?= e((string) $participant['other_name']) ?>" required></div>
+          <div class="field span-6"><label>Gender *</label>
+            <select class="select" name="gender" required>
+              <option value="MALE" <?= $participant['gender'] === 'MALE' ? 'selected' : '' ?>>Brother (Male)</option>
+              <option value="FEMALE" <?= $participant['gender'] === 'FEMALE' ? 'selected' : '' ?>>Sister (Female)</option>
+            </select>
+          </div>
+          <div class="field span-6"><label>Age bracket *</label>
+            <select class="select" name="age_group" required>
+              <?php foreach (age_groups() as $g): ?><option value="<?= e($g) ?>" <?= $participant['age_group'] === $g ? 'selected' : '' ?>><?= e($g) ?></option><?php endforeach; ?>
+            </select>
+          </div>
+          <div class="field span-6"><label>Category *</label>
+            <select class="select" name="category" required>
+              <?php foreach (categories() as $cat): ?><option value="<?= e($cat) ?>" <?= $participant['category'] === $cat ? 'selected' : '' ?>><?= e($cat) ?></option><?php endforeach; ?>
+            </select>
+            <span class="hint">The class is assigned automatically from the category.</span>
+          </div>
+          <div class="field span-6"><label>Zone *</label>
+            <select class="select" name="zone" required>
+              <?php foreach (zones() as $zone): ?><option value="<?= e($zone) ?>" <?= $participant['zone'] === $zone ? 'selected' : '' ?>><?= e($zone) ?></option><?php endforeach; ?>
+            </select>
+          </div>
+          <div class="field span-6"><label>Phone / WhatsApp *</label><input class="input" name="phone" value="<?= e((string) $participant['phone']) ?>" required></div>
+          <div class="field span-6"><label>Email *</label><input class="input" type="email" name="email" value="<?= e((string) $participant['email']) ?>" required></div>
+          <div class="field span-6"><label>Next of kin name</label><input class="input" name="nok_name" value="<?= e((string) ($participant['nok_name'] ?? '')) ?>"></div>
+          <div class="field span-6"><label>Next of kin phone *</label><input class="input" name="nok_phone" value="<?= e((string) ($participant['nok_phone'] ?? '')) ?>" required></div>
+          <div class="field span-12"><label>Allergies / existing ailment *</label><textarea class="textarea" name="allergies" required style="min-height:70px"><?= e((string) ($participant['allergies'] ?? '')) ?></textarea><span class="hint">Type “None” if there are none.</span></div>
+          <div class="field span-12"><label>Health challenges</label><textarea class="textarea" name="health_challenges" style="min-height:70px"><?= e((string) ($participant['health_challenges'] ?? '')) ?></textarea></div>
+          <div class="span-12">
+            <label class="check" style="margin-bottom:8px"><input type="checkbox" id="isMinor" name="is_minor" value="1" <?= !empty($participant['is_minor']) ? 'checked' : '' ?>> Delegate is under 18</label>
+            <div id="guardianFields" <?= empty($participant['is_minor']) ? 'hidden' : '' ?> class="form-grid">
+              <div class="field span-6"><label>Guardian name</label><input class="input" name="guardian_name" value="<?= e((string) ($participant['guardian_name'] ?? '')) ?>"></div>
+              <div class="field span-6"><label>Guardian contact</label><input class="input" name="guardian_contact" value="<?= e((string) ($participant['guardian_contact'] ?? '')) ?>"></div>
+            </div>
+          </div>
+          <div class="span-12">
+            <label class="check"><input type="checkbox" name="profile_completed" value="1" <?= !empty($participant['profile_completed']) ? 'checked' : '' ?>> Registration details are complete (unlocks ID card and check-in)</label>
+          </div>
+          <div class="span-12" style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-green" type="submit">Save delegate details</button>
+            <a class="btn btn-outline-green" href="<?= e(url('admin/participants/' . $participant['id'])) ?>">Cancel</a>
+          </div>
+        </div>
+      </form>
+    </details>
+  <?php else: ?>
+    <h2>Edit / swap delegate details</h2>
+    <p class="small muted">Only Registration Admins and Super Admins can edit delegate details.</p>
+  <?php endif; ?>
+</section>
 
 <section class="panel" style="margin-top:16px">
   <h2>Payment history</h2>

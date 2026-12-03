@@ -294,6 +294,93 @@ function admin_participant_action(array $params): void
             audit('ASSIGN_HOUSE', 'participant', (string) $participant['id'], null, ['house' => $house['name'], 'mode' => 'manual']);
             flash('success', 'House updated to ' . $house['name'] . '.');
         }
+    } elseif ($action === 'update_details') {
+        if (!in_array($admin['role'], ['REGISTRATION_ADMIN', 'SUPER_ADMIN'], true)) {
+            flash('error', 'You do not have permission to edit delegate details.');
+            redirect_route($back);
+        }
+        $input = [
+            'surname'           => post('surname'),
+            'other_name'        => post('other_name'),
+            'gender'            => post('gender'),
+            'age_group'         => post('age_group'),
+            'zone'              => post('zone'),
+            'phone'             => post('phone'),
+            'email'             => post('email'),
+            'nok_name'          => post('nok_name'),
+            'nok_phone'         => post('nok_phone'),
+            'allergies'         => post('allergies'),
+            'health_challenges' => post('health_challenges'),
+            'is_minor'          => post('is_minor'),
+            'guardian_name'     => post('guardian_name'),
+            'guardian_contact'  => post('guardian_contact'),
+        ];
+        [$clean, $errors] = validate_delegate_profile($input);
+
+        $category = trim((string) post('category'));
+        if (!in_array($category, categories(), true)) {
+            $errors[] = 'Select a valid category.';
+        }
+        $class = $category !== '' ? class_for_category($category) : null;
+        if (!$class) {
+            $errors[] = 'No class is configured for that category.';
+        }
+        if ($errors !== []) {
+            flash('error', implode(' ', $errors));
+            redirect_route($back);
+        }
+
+        $houseId = !empty($participant['house_id']) ? (int) $participant['house_id'] : null;
+        $houseNote = '';
+        if ($houseId !== null) {
+            $assignedHouse = db_one('SELECT * FROM houses WHERE id = ?', [$houseId]);
+            if (!$assignedHouse || $assignedHouse['gender'] !== $clean['gender']) {
+                $houseId = null;
+                $houseNote = 'The previous house did not match the new gender and was cleared.';
+            }
+        }
+
+        $profileComplete = !empty(post('profile_completed')) ? 1 : 0;
+        $update = [
+            'surname'           => $clean['surname'],
+            'other_name'        => $clean['other_name'],
+            'gender'            => $clean['gender'],
+            'age_group'         => $clean['age_group'],
+            'category'          => $category,
+            'class_id'          => (int) $class['id'],
+            'zone'              => $clean['zone'],
+            'phone'             => $clean['phone'],
+            'email'             => $clean['email'],
+            'nok_name'          => $clean['nok_name'] ?: null,
+            'nok_phone'         => $clean['nok_phone'],
+            'allergies'         => $clean['allergies'],
+            'health_challenges' => $clean['health_challenges'] ?: null,
+            'is_minor'          => $clean['is_minor'],
+            'guardian_name'     => $clean['is_minor'] ? $clean['guardian_name'] : null,
+            'guardian_contact'  => $clean['is_minor'] ? $clean['guardian_contact'] : null,
+            'house_id'          => $houseId,
+            'profile_completed' => $profileComplete,
+            'updated_at'        => now(),
+        ];
+        db_update('participants', $update, 'id = ?', [$participant['id']]);
+        $after = db_one('SELECT * FROM participants WHERE id = ?', [$participant['id']]);
+
+        $beforeName = trim(($participant['other_name'] ?? '') . ' ' . ($participant['surname'] ?? ''));
+        $afterName = $after ? trim(($after['other_name'] ?? '') . ' ' . ($after['surname'] ?? '')) : '';
+        audit('UPDATE_DELEGATE_DETAILS', 'participant', (string) $participant['registration_id'], [
+            'name' => $beforeName, 'gender' => $participant['gender'], 'category' => $participant['category'],
+            'zone' => $participant['zone'], 'email' => $participant['email'], 'phone' => $participant['phone'],
+            'profile_completed' => (int) ($participant['profile_completed'] ?? 0),
+        ], [
+            'name' => $afterName, 'gender' => $after['gender'] ?? '', 'category' => $after['category'] ?? '',
+            'zone' => $after['zone'] ?? '', 'email' => $after['email'] ?? '', 'phone' => $after['phone'] ?? '',
+            'profile_completed' => (int) ($after['profile_completed'] ?? 0),
+        ]);
+
+        if ($after && $profileComplete === 1 && $after['payment_status'] === 'FULLY_PAID' && empty($after['house_id'])) {
+            auto_assign_house((int) $after['id'], (string) $after['gender']);
+        }
+        flash('success', 'Delegate details updated. Registration ID, payment history and amounts were preserved.' . ($houseNote !== '' ? ' ' . $houseNote : ''));
     } elseif ($action === 'delete') {
         db_update('participants', ['deleted_at' => now(), 'updated_at' => now()], 'id = ?', [$participant['id']]);
         audit('DELETE_PARTICIPANT', 'participant', (string) $participant['id'], $participant, null);
